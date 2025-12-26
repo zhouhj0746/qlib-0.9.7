@@ -1,0 +1,16 @@
+Qlib 模型分析报告
+        ==================
+        实验名称: mysing_lightgbm_alpha158
+        生成日期: 2025-12-25 10:05:38
+        分析区间: 2021-01-01 ~ 2023-12-31
+
+        📊 核心指标:
+        - 平均 IC:       0.0071
+        - IC 标准差:     0.1231
+        - 年化 ICIR:     0.91
+        - 有效交易日数:  484
+
+        📈 文件列表:
+        - /home/huajun/qlib-0.9.7/examples/mlruns/mysign_data/pred_export_20251225.csv
+- /home/huajun/qlib-0.9.7/examples/mlruns/mysign_data/top10_20251225.csv
+- /home/huajun/qlib-0.9.7/examples/mlruns/mysign_data/daily_ic_20251225.csv

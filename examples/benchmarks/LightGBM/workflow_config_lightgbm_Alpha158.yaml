@@ -1,0 +1,77 @@
+qlib_init:
+    provider_uri: "~/.qlib/qlib_data/cn_data"
+    region: cn
+BASE_CONFIG_PATH: "workflow_config_lightgbm_Alpha158.yaml"
+
+# 新增：固定实验名称（避免随机 ID）
+EXPERIMENT_NAME: "mysign_lightgbm_alpha158"
+
+market: &market csi300 # Qlib 内置的沪深300股票池（动态成分股）
+benchmark: &benchmark SH000300 # 沪深300指数代码（作为业绩基准）
+data_handler_config: &data_handler_config
+    start_time: 2014-01-01 # 整个实验的数据起始时间	
+    end_time: 2024-12-31 # 整个实验的数据结束时间	数据加载、特征计算、回测都在这个范围内
+    fit_start_time: 2014-01-01  # 模型训练的起始时间，fit_* 时间必须在 [start_time, end_time]内，学习历史规律
+    fit_end_time: 2020-12-31 # 模型训练的结束时间
+    instruments: *market # 使用前面定义的 csi300 股票池
+
+port_analysis_config: &port_analysis_config # 组合分析配置
+    strategy:
+        class: TopkDropoutStrategy # 每天选预测得分最高的 topk=50 只股票，再随机剔除 n_drop=5 只（模拟换仓摩擦）
+        module_path: qlib.contrib.strategy
+        kwargs: 
+            signal: <PRED>
+            topk: 50
+            n_drop: 5
+    backtest: # 回测配置，策略验证（模拟实盘交易），不应与训练期重叠（避免未来信息泄露），预测未来
+        start_time: 2021-01-01 # 回测的起始时间，回测时间应设置为模型训练期之后且不大于整个实验的结束时间的时间段
+        end_time: 2024-12-31 # 回测的结束时间
+        account: 1000000 # 回测的起始资金
+        benchmark: *benchmark # 回测的业绩基准，前面定义的 benchmark 就是沪深300
+        exchange_kwargs:
+            limit_threshold: 0.095 # 单笔交易金额占比
+            deal_price: close # 成交价格，以收盘价成交（A股 T+1 下这是最常用假设）
+            open_cost: 0.0003  # 开仓手续费，买卖手续费（含印花税）
+            close_cost: 0.0015 # 平仓手续费，买卖手续费（含印花税）
+            min_cost: 5 #  最低交易费用 5 元 
+task: # 任务配置,使用 LightGBM 回归模型，目标是最小化 MSE（即预测未来收益）
+    model: # 模型
+        class: LGBModel
+        module_path: qlib.contrib.model.gbdt
+        kwargs:
+            loss: mse # 目标最小化 MSE
+            colsample_bytree: 0.8879 # 特征列采样比例
+            learning_rate: 0.2 # 学习率
+            subsample: 0.8789 # 样本列采样比例
+            lambda_l1: 205.6999 # L1 正则化系数
+            lambda_l2: 580.9768 # L2 正则化系数
+            max_depth: 8 # 树的最大深度
+            num_leaves: 210 # 叶子节点数
+            num_threads: 20 # 线程数
+    dataset: # 数据集分段（用于训练/验证/测试信号生成）
+        class: DatasetH
+        module_path: qlib.data.dataset
+        kwargs:
+            handler:
+                class: Alpha158
+                module_path: qlib.contrib.data.handler
+                kwargs: *data_handler_config
+            segments:
+                train: [2014-01-01, 2020-12-31] # 模型训练的起始时间，实际训练用（可小于 fit_end_time）
+                valid: [2021-01-01, 2022-12-31] # 模型验证的起始时间
+                test: [2023-01-01, 2024-12-31]  # 样本外测试（用于生成最终预测）
+    record: 
+        - class: SignalRecord
+          module_path: qlib.workflow.record_temp
+          kwargs: 
+            model: <MODEL>
+            dataset: <DATASET>
+        - class: SigAnaRecord
+          module_path: qlib.workflow.record_temp
+          kwargs: 
+            ana_long_short: False
+            ann_scaler: 252
+        - class: PortAnaRecord
+          module_path: qlib.workflow.record_temp
+          kwargs: 
+            config: *port_analysis_config
